@@ -12,23 +12,47 @@ const Products = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  const filteredProducts = useMemo(() => 
-    products.filter(product => {
-      const brandMatch = selectedBrand === 'All' || product.brand === selectedBrand;
-      const categoryMatch = selectedCategory === 'All' || product.category === selectedCategory;
-      let priceMatch = true;
-      if (selectedPrice !== 'All') {
-        const [min, max] = selectedPrice.split('-').map(Number);
-        if (max) {
-          priceMatch = product.price >= min && product.price <= max;
-        } else {
-          priceMatch = product.price <= min;
+  const filteredProducts = useMemo(() => {
+    // Early return if no filters are applied
+    if (selectedBrand === 'All' && selectedCategory === 'All' && selectedPrice === 'All') {
+      return products;
+    }
+    
+    const filtered = [];
+    const productCount = products.length;
+    
+    // Process products in chunks to avoid blocking the main thread
+    const chunkSize = 1000;
+    for (let i = 0; i < productCount; i += chunkSize) {
+      const chunk = products.slice(i, i + chunkSize);
+      for (const product of chunk) {
+        // Skip if brand doesn't match
+        if (selectedBrand !== 'All' && product.brand !== selectedBrand) continue;
+        
+        // Skip if category doesn't match
+        if (selectedCategory !== 'All' && product.category !== selectedCategory) continue;
+        
+        // Check price range
+        if (selectedPrice !== 'All') {
+          const [min, max] = selectedPrice.split('-').map(Number);
+          if (selectedPrice.endsWith('-')) {
+            // Handle 'Over ₹10,000' case
+            if (product.price < min) continue;
+          } else if (max) {
+            // Handle range like '1000-5000'
+            if (product.price < min || product.price > max) continue;
+          } else if (product.price > min) {
+            // Handle single value case (not currently used in our options)
+            continue;
+          }
         }
+        
+        filtered.push(product);
       }
-      return brandMatch && categoryMatch && priceMatch;
-    }),
-    [products, selectedBrand, selectedCategory, selectedPrice]
-  );
+    }
+    
+    return filtered;
+  }, [products, selectedBrand, selectedCategory, selectedPrice]);
 
   const sortedProducts = useMemo(() => 
     [...filteredProducts].sort((a, b) => {
@@ -156,6 +180,11 @@ const Products = () => {
             currentItems.map((product) => (
               <div key={product.id} className="bg-[#111827]/60 border border-slate-800 rounded-xl overflow-hidden group hover:shadow-lg transition-shadow">
                 <div className="relative h-64 overflow-hidden">
+                  {/* Company Name */}
+                  <div className="absolute top-3 left-3 z-10 bg-black/70 text-white text-xs font-medium px-2 py-1 rounded">
+                    {product.brand}
+                  </div>
+                  
                   <img
                     src={product.image}
                     alt={product.name}
@@ -182,20 +211,19 @@ const Products = () => {
                 </div>
 
                 <div className="p-5">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="font-medium text-white">{product.name}</h3>
-                      <p className="text-sm text-gray-400">{product.brand}</p>
-                    </div>
-                    <div className="flex items-center gap-1 bg-yellow-500/20 px-2 py-1 rounded">
+                  <div className="flex flex-col mb-2">
+                    <h3 className="font-medium text-white">{product.name}</h3>
+                    <p className="text-sm text-gray-400">{product.category}</p>
+                  </div>
+                  
+                  
+                  <div className="mt-4 flex items-center justify-between">
+                    
+                    <span className="text-xl font-bold text-white">₹{product.price.toLocaleString()}</span>
+                    <div className="flex items-center gap-1 px-2 py-1 rounded">
                       <FaStar className="text-yellow-400" />
                       <span className="text-sm font-medium text-white ml-1">{product.rating}</span>
                     </div>
-                  </div>
-                  
-                  <div className="mt-4 flex items-center justify-between">
-                    <span className="text-xl font-bold text-white">₹{product.price.toLocaleString()}</span>
-                    
                   </div>
 
                   <button 
